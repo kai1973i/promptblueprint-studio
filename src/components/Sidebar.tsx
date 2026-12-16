@@ -1,5 +1,16 @@
-import { ArrowUpRight, FlaskConical, GitBranch, Library, Plus, Settings, X } from 'lucide-react';
+import {
+  ArrowUpRight,
+  FlaskConical,
+  GitBranch,
+  LayoutTemplate,
+  Library,
+  Plus,
+  Settings,
+  TestTubes,
+  X,
+} from 'lucide-react';
 import type { Blueprint, StorageMode, UserInfo } from '../types';
+import { TEMPLATES } from '../data/templates';
 import type { Route } from '../lib/router';
 import { paths } from '../lib/router';
 import { categoryStyle, cx } from '../lib/utils';
@@ -35,7 +46,10 @@ function SidebarContent({
 }: SidebarContentProps) {
   const recent = [...blueprints].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 3);
   const isLibraryActive = route.name === 'library';
-  const isNewActive = route.name === 'new';
+  const isTemplatesActive =
+    route.name === 'templates' || (route.name === 'new' && Boolean(route.templateId));
+  const isNewActive = route.name === 'new' && !route.templateId;
+  const isLabActive = route.name === 'lab';
 
   return (
     <div className="relative flex h-full flex-col overflow-y-auto px-5 pb-5 pt-6 scroll-slim">
@@ -78,6 +92,52 @@ function SidebarContent({
 
           <button
             type="button"
+            onClick={() => onNavigate(paths.templates)}
+            aria-current={isTemplatesActive ? 'page' : undefined}
+            className={cx(
+              'flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-sm font-semibold transition duration-200',
+              isTemplatesActive
+                ? 'bg-lime text-ink shadow-[0_12px_28px_-14px_rgba(216,243,107,0.65)]'
+                : 'text-cream/65 hover:bg-white/[0.06] hover:text-cream',
+            )}
+          >
+            <LayoutTemplate size={18} strokeWidth={2.1} />
+            <span className="flex-1 text-left">Vorlagen</span>
+            <span
+              className={cx(
+                'rounded-full px-2 py-0.5 font-mono text-[10.5px] font-medium',
+                isTemplatesActive ? 'bg-ink/10 text-ink/80' : 'bg-white/[0.08] text-cream/55',
+              )}
+            >
+              {TEMPLATES.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate(paths.lab)}
+            aria-current={isLabActive ? 'page' : undefined}
+            className={cx(
+              'flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-sm font-semibold transition duration-200',
+              isLabActive
+                ? 'bg-lime text-ink shadow-[0_12px_28px_-14px_rgba(216,243,107,0.65)]'
+                : 'text-cream/65 hover:bg-white/[0.06] hover:text-cream',
+            )}
+          >
+            <TestTubes size={18} strokeWidth={2.1} />
+            <span className="flex-1 text-left">Labor</span>
+            <span
+              className={cx(
+                'rounded-full px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-[0.12em]',
+                isLabActive ? 'bg-ink/10 text-ink/80' : 'bg-white/[0.08] text-cream/55',
+              )}
+            >
+              Lokal
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => onNavigate(paths.new)}
             aria-current={isNewActive ? 'page' : undefined}
             className={cx(
@@ -110,7 +170,8 @@ function SidebarContent({
           )}
           {recent.map((blueprint) => {
             const active =
-              (route.name === 'fill' || route.name === 'edit') && route.id === blueprint.id;
+              (route.name === 'fill' || route.name === 'edit' || route.name === 'lab') &&
+              route.id === blueprint.id;
             return (
               <button
                 key={blueprint.id}

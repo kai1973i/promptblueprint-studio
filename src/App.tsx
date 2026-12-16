@@ -11,25 +11,38 @@ import {
 import type {
   AppSettings,
   Blueprint,
+  BlueprintData,
   PromptBackend,
   SaveBlueprintInput,
   ToastKind,
 } from './types';
+import { getTemplate, templateToData } from './data/templates';
 import { Dashboard } from './components/Dashboard';
 import { Editor } from './components/Editor';
 import { FillView } from './components/FillView';
+import { LabOverview } from './components/LabOverview';
+import { LabView } from './components/LabView';
 import { Logo } from './components/Logo';
 import { Modal } from './components/Modal';
 import { SettingsDialog } from './components/SettingsDialog';
 import { Sidebar } from './components/Sidebar';
+import { TemplateGallery } from './components/TemplateGallery';
 import { Toasts, type ToastItem } from './components/Toasts';
 import { errorMessage } from './lib/errors';
+import { downloadBlueprintJson, uniqueImportTitle } from './lib/exportImport';
+import { deleteLabRecord } from './lib/lab';
 import { parseRoute, paths, type Route } from './lib/router';
 import { clearFillValues, createBackend, loadSettings, persistSettings } from './lib/storage';
 
 function routeKeyOf(route: Route): string {
-  if (route.name === 'new') return `new-${route.copyId ?? 'blank'}`;
+  if (route.name === 'new') {
+    if (route.copyId) return `new-copy-${route.copyId}`;
+    if (route.templateId) return `new-template-${route.templateId}`;
+    return 'new-blank';
+  }
   if (route.name === 'library') return 'library';
+  if (route.name === 'templates') return 'templates';
+  if (route.name === 'lab') return route.id ? `lab-${route.id}` : 'lab-overview';
   return `${route.name}-${route.id}`;
 }
 
@@ -132,23 +145,35 @@ export default function App() {
   const targetId =
     route.name === 'edit' || route.name === 'fill'
       ? route.id
-      : route.name === 'new' && route.copyId
-        ? route.copyId
-        : null;
+      : route.name === 'lab'
+        ? route.id ?? null
+        : route.name === 'new' && route.copyId
+          ? route.copyId
+          : null;
   const activeBlueprint = targetId
     ? blueprints.find((blueprint) => blueprint.id === targetId)
     : undefined;
+
+  const selectedTemplateId = route.name === 'new' ? route.templateId : undefined;
 
   useEffect(() => {
     const label =
       route.name === 'library'
         ? 'Bibliothek'
-        : route.name === 'new'
-          ? 'Neuer Blueprint'
-          : activeBlueprint?.data.title ??
-            (route.name === 'fill' ? 'Blueprint ausfüllen' : 'Blueprint bearbeiten');
+        : route.name === 'templates'
+          ? 'Vorlagen'
+          : route.name === 'lab'
+            ? activeBlueprint
+              ? `Labor · ${activeBlueprint.data.title}`
+              : 'Labor'
+            : route.name === 'new'
+              ? selectedTemplateId
+                ? 'Vorlage anpassen'
+                : 'Neuer Blueprint'
+              : activeBlueprint?.data.title ??
+                (route.name === 'fill' ? 'Blueprint ausfüllen' : 'Blueprint bearbeiten');
     document.title = `${label} · PromptBlueprint Studio`;
-  }, [route.name, activeBlueprint?.data.title]);
+  }, [route.name, selectedTemplateId, activeBlueprint?.data.title]);
 
   const handleSave = useCallback(
     async (input: SaveBlueprintInput): Promise<Blueprint> => {
@@ -179,10 +204,36 @@ export default function App() {
     async (id: string) => {
       await backend.remove(id);
       clearFillValues(id);
+      deleteLabRecord(id);
       setBlueprints((previous) => previous.filter((item) => item.id !== id));
       pushToast('Blueprint gelöscht.', 'success');
     },
     [backend, pushToast],
+  );
+
+  const handleExport = useCallback(
+    (blueprint: Blueprint) => {
+      downloadBlueprintJson(blueprint.data);
+      pushToast(`„${blueprint.data.title}“ wurde als JSON-Datei exportiert.`, 'success');
+    },
+    [pushToast],
+  );
+
+  const handleImport = useCallback(
+    async (data: BlueprintData): Promise<Blueprint> => {
+      const title = uniqueImportTitle(
+        data.title,
+        blueprints.map((blueprint) => blueprint.data.title),
+      );
+      const saved = await backend.save({ data: { ...data, title } });
+      setBlueprints((previous) => {
+        const without = previous.filter((item) => item.id !== saved.id);
+        return [saved, ...without].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      });
+      pushToast(`„${saved.data.title}“ wurde importiert.`, 'success');
+      return saved;
+    },
+    [backend, blueprints, pushToast],
   );
 
   const handleRestored = useCallback((updated: Blueprint) => {
@@ -379,9 +430,61 @@ export default function App() {
           onFill={(id) => navigate(paths.fill(id))}
           onEdit={(id) => navigate(paths.edit(id))}
           onDuplicate={(id) => navigate(paths.copy(id))}
+          onExport={handleExport}
+          onImport={handleImport}
+          onOpenTemplates={() => navigate(paths.templates)}
           onDelete={handleDelete}
           onOpenSettings={openSettings}
         />
+      );
+    }
+
+    if (route.name === 'templates') {
+      return (
+        <TemplateGallery onUseTemplate={(templateId) => navigate(paths.template(templateId))} />
+      );
+    }
+
+    if (route.name === 'lab' && !route.id) {
+      return (
+        <LabOverview
+          blueprints={blueprints}
+          loading={loading}
+          error={error}
+          onOpenLab={(id) => navigate(paths.labFor(id))}
+          onOpenLibrary={() => navigate(paths.library)}
+          onRefresh={handleRefresh}
+        />
+      );
+    }
+
+    if (route.name === 'new' && route.templateId && !getTemplate(route.templateId)) {
+      return (
+        <div className="mx-auto grid min-h-[74dvh] w-full max-w-2xl place-items-center px-4 py-10 sm:px-7">
+          <div className="w-full rounded-[28px] border border-line bg-cream p-7 text-center shadow-card sm:p-10">
+            <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl border border-ink/10 bg-paper text-ink">
+              <FileQuestion size={24} strokeWidth={1.9} />
+            </div>
+            <p className="mt-5 font-mono text-[9.5px] font-medium uppercase tracking-[0.22em] text-muted">
+              Vorlage nicht verfügbar
+            </p>
+            <h1 className="mt-2 font-display text-[36px] leading-[1.02] sm:text-[42px]">
+              Vorlage nicht gefunden
+            </h1>
+            <p className="mx-auto mt-3 max-w-md text-[13.5px] leading-relaxed text-muted">
+              Diese Vorlage gibt es nicht. Öffne die Vorlagen-Galerie und wähle eine andere
+              Vorlage.
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate(paths.templates, true)}
+              className="mt-6 inline-flex h-11 items-center gap-2 rounded-full bg-ink px-5 text-[12.5px] font-bold text-cream transition hover:bg-ink-2"
+            >
+              <ArrowLeft size={15} strokeWidth={2.2} />
+              Zur Vorlagen-Galerie
+            </button>
+          </div>
+        </div>
       );
     }
 
@@ -415,11 +518,13 @@ export default function App() {
     };
 
     if (route.name === 'new') {
+      const template = route.templateId ? getTemplate(route.templateId) : undefined;
       return (
         <Editor
           key={routeKey}
           {...editorCommon}
           copySource={route.copyId ? activeBlueprint : undefined}
+          template={template ? templateToData(template) : undefined}
         />
       );
     }
@@ -437,7 +542,20 @@ export default function App() {
           backend={backend}
           onBack={() => navigate(paths.library)}
           onEdit={(id) => navigate(paths.edit(id))}
+          onOpenLab={(id) => navigate(paths.labFor(id))}
           onRestored={handleRestored}
+          onToast={pushToast}
+        />
+      );
+    }
+
+    if (route.name === 'lab' && activeBlueprint) {
+      return (
+        <LabView
+          key={routeKey}
+          blueprint={activeBlueprint}
+          backend={backend}
+          onBack={() => navigate(paths.library)}
           onToast={pushToast}
         />
       );
