@@ -58,6 +58,8 @@ import { PromptText } from './PromptText';
 interface EditorProps {
   existing?: Blueprint;
   copySource?: Blueprint;
+  /** Curated template data. Starts a new, unsaved draft when provided. */
+  template?: BlueprintData;
   mode: StorageMode;
   backend: PromptBackend;
   onSave: (input: SaveBlueprintInput) => Promise<Blueprint>;
@@ -128,6 +130,7 @@ const textInputClass =
 export function Editor({
   existing,
   copySource,
+  template,
   mode,
   backend,
   onSave,
@@ -142,6 +145,9 @@ export function Editor({
     if (existing) return cloneBlueprintData(existing.data);
     if (copySource) {
       return { ...cloneBlueprintData(copySource.data), title: `${copySource.data.title} (Kopie)` };
+    }
+    if (template) {
+      return cloneBlueprintData(template);
     }
     return emptyBlueprint();
   });
@@ -468,11 +474,16 @@ export function Editor({
   const filledCount = BLOCK_KEYS.filter((key) => form.blocks[key].trim().length > 0).length;
   const canSave = !saving && (dirty || isNew);
   const headingTitle = form.title.trim() || 'Unbenannter Entwurf';
+  const isTemplateDraft = isNew && Boolean(template);
+  const backPath = isTemplateDraft ? paths.templates : paths.library;
+  const backLabel = isTemplateDraft ? 'Vorlagen' : 'Bibliothek';
   const eyebrow = existing
     ? 'Blueprint bearbeiten'
-    : copySource
-      ? 'Blueprint duplizieren'
-      : 'Neuer Blueprint';
+    : template
+      ? 'Vorlage anpassen'
+      : copySource
+        ? 'Blueprint duplizieren'
+        : 'Neuer Blueprint';
   const saveLabel = saving
     ? 'Speichert …'
     : existing
@@ -491,12 +502,12 @@ export function Editor({
       <div className="sticky top-[64px] z-20 -mx-4 mb-3 flex items-center justify-between gap-2 border-b border-line/70 bg-paper/90 px-4 py-3 backdrop-blur sm:-mx-7 sm:gap-3 sm:px-7 lg:top-0 xl:-mx-10 xl:px-10">
         <button
           type="button"
-          onClick={() => onNavigate(paths.library)}
+          onClick={() => onNavigate(backPath)}
           className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] font-bold text-muted transition hover:bg-ink/[0.05] hover:text-ink"
         >
           <ArrowLeft size={16} strokeWidth={2.2} />
           <span className="sm:hidden">Zurück</span>
-          <span className="hidden sm:inline">Bibliothek</span>
+          <span className="hidden sm:inline">{backLabel}</span>
         </button>
 
         <div className="hidden items-center gap-2 text-[11.5px] font-semibold text-muted md:flex">

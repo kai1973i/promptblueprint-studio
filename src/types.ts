@@ -80,3 +80,68 @@ export interface PromptBackend {
 }
 
 export type ToastKind = 'success' | 'error' | 'info';
+
+/* Prompt-Labor */
+
+export type LabCriterionId = 'task' | 'rules' | 'clarity';
+
+export type LabScores = Record<LabCriterionId, number>;
+
+export type LabWinner = 'A' | 'B' | 'tie';
+
+export interface LabTestCase {
+  id: string;
+  name: string;
+  values: Record<string, string>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LabCaseDraft {
+  name: string;
+  values: Record<string, string>;
+}
+
+export interface LabVariantB {
+  data: BlueprintData;
+  /** Describes where this draft started, for example a copy of A or an earlier version. */
+  basisLabel: string;
+  sourceRevisionId?: string;
+  updatedAt: string;
+}
+
+export interface LabRunDraft {
+  outputA: string;
+  outputB: string;
+  scoresA: LabScores;
+  scoresB: LabScores;
+  note: string;
+}
+
+export interface LabRun {
+  id: string;
+  blueprintId: string;
+  testCaseId: string;
+  testCaseName: string;
+  testCaseValues: Record<string, string>;
+  variantBLabel: string;
+  promptA: string;
+  promptB: string;
+  outputA: string;
+  outputB: string;
+  scoresA: LabScores;
+  scoresB: LabScores;
+  note: string;
+  totalA: number;
+  totalB: number;
+  winner: LabWinner;
+  createdAt: string;
+}
+
+export interface LabBlueprintRecord {
+  testCases: LabTestCase[];
+  variantB?: LabVariantB;
+  runs: LabRun[];
+}
+
+export type LabStore = Record<string, LabBlueprintRecord>;

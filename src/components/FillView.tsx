@@ -19,6 +19,7 @@ import {
   Pencil,
   RotateCcw,
   Sparkles,
+  TestTubes,
 } from 'lucide-react';
 import type {
   Blueprint,
@@ -50,6 +51,7 @@ interface FillViewProps {
   backend: PromptBackend;
   onBack: () => void;
   onEdit: (id: string) => void;
+  onOpenLab: (id: string) => void;
   onRestored: (blueprint: Blueprint) => void;
   onToast: (message: string, kind?: ToastKind) => void;
 }
@@ -146,6 +148,7 @@ export function FillView({
   backend,
   onBack,
   onEdit,
+  onOpenLab,
   onRestored,
   onToast,
 }: FillViewProps) {
@@ -278,6 +281,16 @@ export function FillView({
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onOpenLab(blueprint.id)}
+            aria-label="Prompt-Labor öffnen"
+            title="Prompt-Labor öffnen"
+            className="inline-flex h-10 items-center gap-1.5 rounded-full border border-line bg-cream px-3 text-[12px] font-bold text-ink/75 transition hover:border-ink/25 hover:text-ink sm:px-4"
+          >
+            <TestTubes size={15} strokeWidth={2.1} />
+            <span className="hidden sm:inline">Labor</span>
+          </button>
           <button
             type="button"
             onClick={() => setHistoryOpen(true)}

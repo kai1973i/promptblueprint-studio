@@ -7,6 +7,7 @@ import {
   ChevronDown,
   CloudOff,
   FilePlus2,
+  LayoutTemplate,
   Plus,
   RefreshCw,
   Search,
@@ -16,13 +17,15 @@ import {
   Sparkles,
   Trash2,
   TriangleAlert,
+  Upload,
   X,
 } from 'lucide-react';
-import type { Blueprint, StorageMode, UserInfo } from '../types';
+import type { Blueprint, BlueprintData, StorageMode, UserInfo } from '../types';
 import { errorMessage } from '../lib/errors';
 import { BLOCK_KEYS } from '../lib/prompt';
 import { categoryStyle, cx, plural } from '../lib/utils';
 import { BlueprintCard } from './BlueprintCard';
+import { ImportDialog } from './ImportDialog';
 import { Modal } from './Modal';
 
 interface DashboardProps {
@@ -37,6 +40,9 @@ interface DashboardProps {
   onFill: (id: string) => void;
   onEdit: (id: string) => void;
   onDuplicate: (id: string) => void;
+  onExport: (blueprint: Blueprint) => void;
+  onImport: (data: BlueprintData) => Promise<Blueprint>;
+  onOpenTemplates: () => void;
   onDelete: (id: string) => Promise<void>;
   onOpenSettings: () => void;
 }
@@ -63,12 +69,16 @@ export function Dashboard({
   onFill,
   onEdit,
   onDuplicate,
+  onExport,
+  onImport,
+  onOpenTemplates,
   onDelete,
   onOpenSettings,
 }: DashboardProps) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('ALL');
   const [sort, setSort] = useState<SortKey>('updated');
+  const [importOpen, setImportOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Blueprint | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -242,7 +252,7 @@ export function Dashboard({
               fertigen Prompt in dein KI-Tool. Jede Änderung bleibt als Version erhalten.
             </p>
 
-            <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3">
+            <div className="mt-7 flex flex-wrap items-center gap-2.5 sm:gap-3">
               <button
                 type="button"
                 onClick={onNew}
@@ -255,13 +265,23 @@ export function Dashboard({
                   <ArrowRight size={15} strokeWidth={2.4} />
                 </span>
               </button>
-              <span className="inline-flex items-center gap-2 text-[11.5px] font-medium text-cream/45">
-                <ShieldCheck size={15} strokeWidth={2} className="text-lime/70" />
+              <button
+                type="button"
+                onClick={onOpenTemplates}
+                className="inline-flex h-12 items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-4 text-[12.5px] font-bold text-cream transition duration-200 hover:border-white/30 hover:bg-white/[0.09] sm:px-5"
+              >
+                <LayoutTemplate size={16} strokeWidth={2.1} className="shrink-0 text-lime" />
+                Vorlagen entdecken
+              </button>
+            </div>
+            <p className="mt-4 inline-flex max-w-full items-start gap-2 text-[11.5px] font-medium leading-relaxed text-cream/45">
+              <ShieldCheck size={15} strokeWidth={2} className="mt-0.5 shrink-0 text-lime/70" />
+              <span>
                 {mode === 'demo'
                   ? 'Demo-Modus: Daten bleiben in diesem Browser'
                   : 'Jeder Blueprint wird als secret Gist gespeichert'}
               </span>
-            </div>
+            </p>
 
             <dl className="mt-9 grid max-w-[470px] grid-cols-3 gap-2.5 sm:gap-3">
               {stats.map((stat) => (
@@ -383,7 +403,7 @@ export function Dashboard({
       )}
 
       <section id="bibliothek" className="mt-11 scroll-mt-6">
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+        <div className="flex flex-col gap-5 2xl:flex-row 2xl:items-end 2xl:justify-between">
           <div>
             <p className="font-mono text-[9.5px] font-medium uppercase tracking-[0.24em] text-muted">
               Bibliothek
@@ -405,8 +425,8 @@ export function Dashboard({
             </p>
           </div>
 
-          <div className="flex w-full flex-col gap-2.5 sm:flex-row lg:w-auto">
-            <div className="relative w-full sm:w-[290px]">
+          <div className="flex w-full flex-col gap-2.5 sm:flex-row 2xl:w-auto">
+            <div className="relative w-full sm:min-w-0 sm:flex-1 2xl:w-[290px] 2xl:flex-none">
               <Search
                 size={16}
                 strokeWidth={2.1}
@@ -432,7 +452,17 @@ export function Dashboard({
               )}
             </div>
 
-            <label className="relative inline-flex items-center">
+            <button
+              type="button"
+              onClick={() => setImportOpen(true)}
+              title="Blueprint aus JSON importieren"
+              className="inline-flex h-11 w-full shrink-0 items-center justify-center gap-2 rounded-full border border-line bg-cream px-4 text-[12.5px] font-semibold text-ink shadow-card transition hover:border-ink/25 focus:border-ink/35 sm:w-auto"
+            >
+              <Upload size={15} strokeWidth={2.2} className="text-muted/80" />
+              Importieren
+            </button>
+
+            <label className="relative inline-flex shrink-0 items-center">
               <span className="sr-only">Sortierung</span>
               <ArrowUpDown
                 size={14}
@@ -523,7 +553,7 @@ export function Dashboard({
 
         <div className="mt-6">
           {isInitialLoading && (
-            <div className="grid gap-5 md:grid-cols-2 min-[1380px]:grid-cols-3" aria-busy="true" aria-label="Blueprints werden geladen">
+            <div className="grid gap-5 md:grid-cols-2 wide:grid-cols-3" aria-busy="true" aria-label="Blueprints werden geladen">
               {[0, 1, 2].map((item) => (
                 <div
                   key={item}
@@ -598,14 +628,24 @@ export function Dashboard({
                   ? 'Entwirf deinen ersten Prompt-Blueprint. Im Demo-Modus wird alles lokal in diesem Browser gespeichert.'
                   : 'Entwirf deinen ersten Prompt-Blueprint. Er wird als eigener secret Gist in deinem GitHub-Konto angelegt.'}
               </p>
-              <button
-                type="button"
-                onClick={onNew}
-                className="mt-6 inline-flex h-12 items-center gap-2.5 rounded-full bg-ink px-6 text-[13px] font-bold text-cream transition hover:bg-ink-2"
-              >
-                <Plus size={17} strokeWidth={2.5} />
-                Ersten Blueprint entwerfen
-              </button>
+              <div className="mt-6 flex flex-wrap justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={onNew}
+                  className="inline-flex h-12 items-center gap-2.5 rounded-full bg-ink px-6 text-[13px] font-bold text-cream transition hover:bg-ink-2"
+                >
+                  <Plus size={17} strokeWidth={2.5} />
+                  Ersten Blueprint entwerfen
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenTemplates}
+                  className="inline-flex h-12 items-center gap-2.5 rounded-full border border-line bg-cream px-5 text-[13px] font-bold text-ink transition hover:border-ink/25"
+                >
+                  <LayoutTemplate size={17} strokeWidth={2.1} className="text-accent" />
+                  Vorlagen entdecken
+                </button>
+              </div>
             </div>
           )}
 
@@ -645,7 +685,7 @@ export function Dashboard({
           )}
 
           {!isInitialLoading && !error && filtered.length > 0 && (
-            <div className="grid gap-5 md:grid-cols-2 min-[1380px]:grid-cols-3">
+            <div className="grid gap-5 md:grid-cols-2 wide:grid-cols-3">
               {filtered.map((blueprint, index) => (
                 <div
                   key={blueprint.id}
@@ -659,6 +699,7 @@ export function Dashboard({
                       onFill={onFill}
                       onEdit={onEdit}
                       onDuplicate={onDuplicate}
+                      onExport={onExport}
                       onDelete={(target) => {
                         setDeleteError(null);
                         setDeleteTarget(target);
@@ -706,7 +747,9 @@ export function Dashboard({
             {mode === 'gist'
               ? 'mit allen Versionen aus deinem GitHub-Konto gelöscht. Das Gist wird dauerhaft entfernt.'
               : 'mit allen Versionen aus dem Demo-Speicher dieses Browsers gelöscht.'}{' '}
-            Dieser Schritt lässt sich nicht rückgängig machen.
+            Dieser Schritt lässt sich nicht rückgängig machen. Auch die lokalen Labor-Daten zu
+            diesem Blueprint (Testfälle, Variante B, gespeicherte Läufe) werden von diesem Gerät
+            entfernt.
           </p>
           {deleteError && (
             <p
@@ -737,6 +780,13 @@ export function Dashboard({
           </div>
         </div>
       </Modal>
+
+      <ImportDialog
+        open={importOpen}
+        existingTitles={blueprints.map((blueprint) => blueprint.data.title)}
+        onClose={() => setImportOpen(false)}
+        onImport={onImport}
+      />
     </div>
   );
 }

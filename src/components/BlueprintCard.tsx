@@ -1,4 +1,4 @@
-import { ArrowUpRight, Braces, Clock, Copy, History, Pencil, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Braces, Clock, Copy, Download, History, Pencil, Trash2 } from 'lucide-react';
 import type { Blueprint } from '../types';
 import { categoryStyle, cx, excerpt, formatDateTime, formatRelative, plural } from '../lib/utils';
 
@@ -8,6 +8,7 @@ interface BlueprintCardProps {
   onFill: (id: string) => void;
   onEdit: (id: string) => void;
   onDuplicate: (id: string) => void;
+  onExport: (blueprint: Blueprint) => void;
   onDelete: (blueprint: Blueprint) => void;
 }
 
@@ -20,6 +21,7 @@ export function BlueprintCard({
   onFill,
   onEdit,
   onDuplicate,
+  onExport,
   onDelete,
 }: BlueprintCardProps) {
   const { data } = blueprint;
@@ -44,9 +46,20 @@ export function BlueprintCard({
           <span className={cx('h-1.5 w-1.5 rounded-full', style.dot)} />
           {data.category}
         </span>
-        <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-muted/65">
-          BP—{String(index + 1).padStart(2, '0')}
-        </span>
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={() => onExport(blueprint)}
+            aria-label={`${data.title} als JSON exportieren`}
+            title="Als JSON exportieren"
+            className="grid h-8 w-8 place-items-center rounded-full text-muted/60 transition hover:bg-paper hover:text-ink"
+          >
+            <Download size={14} strokeWidth={2.1} />
+          </button>
+          <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-muted/65">
+            BP—{String(index + 1).padStart(2, '0')}
+          </span>
+        </div>
       </div>
 
       <button
